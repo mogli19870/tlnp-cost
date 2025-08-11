@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive tLNP Antibody Cost Calculator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: Warm Neutrals & Soft Accents -->
+    <!-- Application Structure Plan: The SPA is designed as an interactive dashboard/calculator. The core is a central control panel with sliders and buttons allowing users to manipulate key variables (cost, yield, tLNP type). Outputs are displayed in real-time in summary cards and a dynamic bar chart. This structure was chosen because it transforms the static report into a practical planning tool, allowing users to explore scenarios beyond the fixed data points, which is highly valuable for a scientific/financial audience. It prioritizes user interaction and exploration over a passive narrative. -->
+    <!-- Visualization & Content Choices: 
+        - Report Info: Key variables (Antibody Cost, Yield). Goal: Interact/Inform. Viz: HTML Sliders + Number Inputs. Interaction: User drag/type updates all calculations. Justification: Provides a tactile and precise way to explore a range of inputs. Library: Vanilla JS.
+        - Report Info: Scenario selection (DNA vs. Dual, Current vs. Optimized). Goal: Compare/Interact. Viz: Styled HTML Buttons. Interaction: Click updates calculation parameters. Justification: Clear and standard UI for toggling between states. Library: Vanilla JS.
+        - Report Info: Cost comparison across scenarios. Goal: Compare. Viz: Dynamic Bar Chart. Interaction: Updates automatically based on user inputs elsewhere. Justification: Provides immediate visual feedback on the impact of user choices. Library: Chart.js/Canvas.
+        - Report Info: Production process. Goal: Organize. Viz: Flow Diagram. Interaction: None. Justification: A static HTML/CSS diagram clearly explains the context for the 'yield' variable without unnecessary complexity. Method: HTML/CSS with Tailwind.
+        - CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #F4F4F2; /* Warm Neutral Background */
+            color: #36454F; /* Charcoal */
+        }
+        .app-header {
+            color: #005A9C; /* Muted Blue */
+        }
+        .card {
+            background-color: white;
+            border-radius: 0.5rem;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+            padding: 1.5rem;
+        }
+        .input-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            background: #005A9C; /* Muted Blue */
+            cursor: pointer;
+            border-radius: 50%;
+        }
+        .input-slider::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            background: #005A9C; /* Muted Blue */
+            cursor: pointer;
+            border-radius: 50%;
+        }
+        .btn-group button.active {
+            background-color: #005A9C; /* Muted Blue */
+            color: white;
+            font-weight: 600;
+        }
+        .btn-group button {
+            background-color: #E3E3E1; /* Light Warm Gray */
+            color: #36454F;
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 800px;
+            height: 400px;
+            margin-left: auto;
+            margin-right: auto;
+        }
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 450px;
+            }
+        }
+        .flow-box {
+            border: 2px solid #005A9C;
+            background-color: white;
+            color: #005A9C;
+        }
+        .flow-arrow {
+            color: #005A9C;
+        }
+    </style>
+</head>
+<body class="antialiased">
+
+    <div class="container mx-auto p-4 sm:p-6 lg:p-8">
+
+        <header class="text-center mb-10">
+            <h1 class="text-3xl md:text-4xl font-bold app-header">Interactive tLNP Antibody Cost Calculator</h1>
+            <p class="mt-2 text-lg text-gray-600">Dynamically model your production costs by adjusting key variables.</p>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            
+            <!-- CONTROLS -->
+            <div class="lg:col-span-1 space-y-6">
+                <div class="card">
+                    <h2 class="text-xl font-bold mb-4">Input Parameters</h2>
+                    
+                    <div>
+                        <label for="antibodyCost" class="font-semibold">Antibody Cost ($/mg)</label>
+                        <div class="flex items-center gap-4 mt-2">
+                            <input type="range" id="antibodyCost" min="100" max="1000" value="304" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer input-slider">
+                            <input type="number" id="antibodyCostValue" value="304" class="w-24 p-2 border rounded-md text-center">
+                        </div>
+                    </div>
+
+                    <div class="mt-4">
+                        <label for="modificationYield" class="font-semibold">Modification Yield (%)</label>
+                        <div class="flex items-center gap-4 mt-2">
+                            <input type="range" id="modificationYield" min="10" max="100" value="75" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer input-slider">
+                            <input type="number" id="modificationYieldValue" value="75" class="w-24 p-2 border rounded-md text-center">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h2 class="text-xl font-bold mb-4">Scenario Selection</h2>
+                    <div>
+                        <label class="font-semibold">tLNP Type</label>
+                        <div id="tLNPType" class="btn-group flex mt-2 rounded-md shadow-sm">
+                            <button data-type="dna" class="active w-1/2 p-2 border border-gray-300 rounded-l-md">DNA Only</button>
+                            <button data-type="dual" class="w-1/2 p-2 border border-gray-300 rounded-r-md">Dual DNA/RNA</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h2 class="text-xl font-bold mb-4">Production Flow</h2>
+                    <p class="text-sm text-gray-600 mb-4">The modification yield is a critical step determining how much raw antibody is needed.</p>
+                    <div class="flex items-center justify-between text-center text-sm font-semibold">
+                        <div class="flow-box p-2 rounded-md w-1/3">Raw Antibody</div>
+                        <div class="flow-arrow text-2xl font-light w-1/3">→</div>
+                        <div class="flow-box p-2 rounded-md w-1/3">Final tLNP</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- OUTPUTS -->
+            <div class="lg:col-span-2 space-y-6">
+                <div class="card">
+                    <h2 class="text-xl font-bold mb-4">Calculated Cost to Produce 1mg of tLNP</h2>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 text-center">
+                        <div class="bg-gray-100 p-4 rounded-lg">
+                            <h3 class="font-semibold text-gray-600">Current Yield</h3>
+                            <p id="currentCost" class="text-3xl font-bold app-header mt-1">$2,704</p>
+                            <p id="currentAb" class="text-sm text-gray-500 mt-1">requires 8.89 mg Ab</p>
+                        </div>
+                        <div class="bg-gray-100 p-4 rounded-lg">
+                            <h3 class="font-semibold text-gray-600">With Optimization</h3>
+                            <p id="optimizedCost" class="text-3xl font-bold app-header mt-1">$1,351 - $1,737</p>
+                            <p id="optimizedAb" class="text-sm text-gray-500 mt-1">requires 4.44 - 5.71 mg Ab</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="card">
+                     <h2 class="text-xl font-bold mb-4">Visual Cost Comparison</h2>
+                     <p class="text-sm text-gray-600 mb-4">This chart visualizes the cost per mg of tLNP for the selected type under both current and optimized conditions.</p>
+                    <div class="chart-container">
+                        <canvas id="costChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- DOM Elements ---
+        const antibodyCostSlider = document.getElementById('antibodyCost');
+        const antibodyCostValue = document.getElementById('antibodyCostValue');
+        const modificationYieldSlider = document.getElementById('modificationYield');
+        const modificationYieldValue = document.getElementById('modificationYieldValue');
+        const tLNPTypeButtons = document.getElementById('tLNPType');
+
+        const currentCostEl = document.getElementById('currentCost');
+        const currentAbEl = document.getElementById('currentAb');
+        const optimizedCostEl = document.getElementById('optimizedCost');
+        const optimizedAbEl = document.getElementById('optimizedAb');
+
+        // --- Chart.js Setup ---
+        const ctx = document.getElementById('costChart').getContext('2d');
+        const costChart = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: ['Current Yield Cost', 'Optimized Yield Cost'],
+                datasets: [{
+                    label: 'Cost ($)',
+                    data: [2704, 1544], // Initial data
+                    backgroundColor: ['#8D7B68', '#005A9C'], // Muted Terracotta, Muted Blue
+                    borderColor: ['#655A4C', '#00416E'],
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                indexAxis: 'y',
+                plugins: {
+                    legend: {
+                        display: false
+                    },
+                    tooltip: {
+                        callbacks: {
+                            title: function(tooltipItems) {
+                                const item = tooltipItems[0];
+                                let label = item.chart.data.labels[item.dataIndex];
+                                return Array.isArray(label) ? label.join(' ') : label;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        beginAtZero: true,
+                        title: {
+                            display: true,
+                            text: 'Cost to Produce 1mg of tLNP ($)',
+                            font: { size: 14, weight: '600' }
+                        }
+                    }
+                }
+            }
+        });
+
+        // --- State Management ---
+        let state = {
+            antibodyCost: 304,
+            modificationYield: 0.75,
+            tLNPType: 'dna' // 'dna' or 'dual'
+        };
+
+        // --- Calculation Logic ---
+        function calculateCosts() {
+            const { antibodyCost, modificationYield, tLNPType } = state;
+            let results = {};
+
+            // Yields per 0.75mg of modified antibody
+            const yields = {
+                dna: { current: 0.1125, optimized: [0.175, 0.225] },
+                dual: { current: 0.3, optimized: [0.45] }
+            };
+
+            const selectedYields = yields[tLNPType];
+
+            // Current
+            const currentModifiedAbNeeded = 1 / selectedYields.current * 0.75;
+            const currentRawAbNeeded = currentModifiedAbNeeded / modificationYield;
+            results.currentCost = currentRawAbNeeded * antibodyCost;
+            results.currentAb = currentRawAbNeeded;
+
+            // Optimized
+            if (selectedYields.optimized.length > 1) { // Range for DNA
+                const optModAbNeededLow = 1 / selectedYields.optimized[1] * 0.75;
+                const optRawAbNeededLow = optModAbNeededLow / modificationYield;
+                const optCostLow = optRawAbNeededLow * antibodyCost;
+
+                const optModAbNeededHigh = 1 / selectedYields.optimized[0] * 0.75;
+                const optRawAbNeededHigh = optModAbNeededHigh / modificationYield;
+                const optCostHigh = optRawAbNeededHigh * antibodyCost;
+                
+                results.optimizedCost = [optCostLow, optCostHigh];
+                results.optimizedAb = [optRawAbNeededLow, optRawAbNeededHigh];
+            } else { // Single value for Dual
+                const optModAbNeeded = 1 / selectedYields.optimized[0] * 0.75;
+                const optRawAbNeeded = optModAbNeeded / modificationYield;
+                results.optimizedCost = optRawAbNeeded * antibodyCost;
+                results.optimizedAb = optRawAbNeeded;
+            }
+            
+            return results;
+        }
+
+        // --- UI Update Logic ---
+        function updateUI() {
+            const results = calculateCosts();
+
+            // Update text cards
+            currentCostEl.textContent = `$${results.currentCost.toLocaleString(undefined, {maximumFractionDigits: 0})}`;
+            currentAbEl.textContent = `requires ${results.currentAb.toFixed(2)} mg Ab`;
+
+            if (Array.isArray(results.optimizedCost)) {
+                optimizedCostEl.textContent = `$${results.optimizedCost[0].toLocaleString(undefined, {maximumFractionDigits: 0})} - $${results.optimizedCost[1].toLocaleString(undefined, {maximumFractionDigits: 0})}`;
+                optimizedAbEl.textContent = `requires ${results.optimizedAb[0].toFixed(2)} - ${results.optimizedAb[1].toFixed(2)} mg Ab`;
+            } else {
+                optimizedCostEl.textContent = `$${results.optimizedCost.toLocaleString(undefined, {maximumFractionDigits: 0})}`;
+                optimizedAbEl.textContent = `requires ${results.optimizedAb.toFixed(2)} mg Ab`;
+            }
+
+            // Update chart
+            const optimizedChartValue = Array.isArray(results.optimizedCost) ? results.optimizedCost[0] : results.optimizedCost; // Use lower bound for chart
+            costChart.data.datasets[0].data[0] = results.currentCost;
+            costChart.data.datasets[0].data[1] = optimizedChartValue;
+            costChart.update();
+        }
+
+        // --- Event Listeners ---
+        function setupEventListeners() {
+            antibodyCostSlider.addEventListener('input', (e) => {
+                state.antibodyCost = parseFloat(e.target.value);
+                antibodyCostValue.value = state.antibodyCost;
+                updateUI();
+            });
+            antibodyCostValue.addEventListener('change', (e) => {
+                state.antibodyCost = parseFloat(e.target.value);
+                antibodyCostSlider.value = state.antibodyCost;
+                updateUI();
+            });
+
+            modificationYieldSlider.addEventListener('input', (e) => {
+                state.modificationYield = parseFloat(e.target.value) / 100;
+                modificationYieldValue.value = e.target.value;
+                updateUI();
+            });
+             modificationYieldValue.addEventListener('change', (e) => {
+                state.modificationYield = parseFloat(e.target.value) / 100;
+                modificationYieldSlider.value = e.target.value;
+                updateUI();
+            });
+
+            tLNPTypeButtons.addEventListener('click', (e) => {
+                if (e.target.tagName === 'BUTTON') {
+                    // Update state
+                    state.tLNPType = e.target.dataset.type;
+                    
+                    // Update active button style
+                    tLNPTypeButtons.querySelectorAll('button').forEach(btn => btn.classList.remove('active'));
+                    e.target.classList.add('active');
+
+                    // Re-render UI
+                    updateUI();
+                }
+            });
+        }
+
+        // --- Initial Load ---
+        document.addEventListener('DOMContentLoaded', () => {
+            setupEventListeners();
+            updateUI(); // Initial render
+        });
+    </script>
+</body>
+</html>
